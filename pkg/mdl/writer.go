@@ -301,8 +301,25 @@ func (w *writer) writeNodeTree(m *Model) {
 		}
 		kids = func(n *Node) []*Node { return children[strings.ToLower(n.Name)] }
 	}
-	visited := make(map[*Node]bool)
-	w.writeNodeRecursive(root, visited, 0, kids)
+	order := treeOrder(root, kids)
+	// Nodes in no tree (a parent no node is named, a cycle) or under an
+	// earlier root are not in that walk. The game drops them, but the author
+	// may not have meant that: nothing is lost here, and the model is written
+	// as declared, so the same root stays the last.
+	declared := 0
+	for _, n := range m.Nodes {
+		if n != nil {
+			declared++
+		}
+	}
+	if len(order) < declared {
+		order = m.Nodes
+	}
+	for _, n := range order {
+		if n != nil {
+			w.writeNode(n)
+		}
+	}
 }
 
 // depthFirstKeepsParents reports whether the tree under root, written depth
@@ -361,17 +378,26 @@ func declaredInNumberOrder(nodes []*Node, root *Node) bool {
 	return true
 }
 
-func (w *writer) writeNodeRecursive(node *Node, visited map[*Node]bool, depth int, kids func(*Node) []*Node) {
-	if visited[node] || depth > maxNodeDepth {
-		return
-	}
-	visited[node] = true
-	w.writeNode(node)
-	for _, child := range kids(node) {
-		if child != node && strings.EqualFold(child.Parent, node.Name) {
-			w.writeNodeRecursive(child, visited, depth+1, kids)
+// treeOrder lists the nodes under root depth first, each once, children in
+// the order kids gives them.
+func treeOrder(root *Node, kids func(*Node) []*Node) []*Node {
+	var out []*Node
+	visited := make(map[*Node]bool)
+	var walk func(n *Node, depth int)
+	walk = func(n *Node, depth int) {
+		if visited[n] || depth > maxNodeDepth {
+			return
+		}
+		visited[n] = true
+		out = append(out, n)
+		for _, child := range kids(n) {
+			if child != n && strings.EqualFold(child.Parent, n.Name) {
+				walk(child, depth+1)
+			}
 		}
 	}
+	walk(root, 0)
+	return out
 }
 
 // writeNode writes a single node's data in the parameter ordering expected

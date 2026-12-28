@@ -180,12 +180,28 @@ cleanmodels check --exclude-checks emitter_spread,missing_bitmap models/
 
 | Flag | Short | Description |
 |---|---|---|
-| `--fix` | `-f` | Auto-fix safe issues (duplicate names, invalid parents) |
+| `--fix` | `-f` | Make only the repairs that change nothing drawn, walked on or animated (see below) |
 | `--dry-run` | `-n` | Report what would be fixed without writing output |
 | `--include-checks` | | Comma-separated check names to run exclusively |
 | `--exclude-checks` | | Comma-separated check names to skip |
 
-Without `--fix`, `check` changes nothing, not even in memory: every check sees the model as written, each finding has `"fixed": false` in `--json`/`--json-lines`, and its message says what the fix would do. With `--fix` (or `repair --check`), each fix is applied before the next check runs and its finding has `"fixed": true`. `check --list` prints every check; [CLEAN.md](CLEAN.md) explains the severities that are easy to misread.
+Without `--fix`, `check` changes nothing, not even in memory: every check sees the model as written, each finding has `"fixed": false` in `--json`/`--json-lines`, and its message says what the fix would do. With `--fix` (safe fixes only) or `repair --check` (every fix), each fix is applied before the next check runs and its finding has `"fixed": true`. `check --list` prints every check; [CLEAN.md](CLEAN.md) explains the severities that are easy to misread.
+
+`--fix` makes two repairs, and otherwise writes the model as it reads it:
+
+- a walkmesh whose AABB tree is missing or is not a complete tree over its faces gets one built from the same faces, as a compile would;
+- a mesh with no faces gets `render 0`, since it draws nothing.
+
+Everything else that can be repaired (pivots, tilefade splits, zero-area faces, animation lengths, names, parents, textures, emitters, ...) changes the model, so `--fix` leaves it alone and says so in one line, with the `repair` command that does it:
+
+```
+tcn01_a01_01.mdl  1 warning
+  [LEFT] left alone, because the repair changes the model: move the walkmesh pivot, split meshes for tilefade; to make it: cleanmodels repair --fix-pivots --fix-tilefade fixed/tcn01_a01_01.mdl fixed/tcn01_a01_01.mdl
+```
+
+A batch prints that line once, for all its models. In `--json` and `--json-lines` a result has it as `"left_undone": {"repairs": [...], "command": "..."}`. `check --list` marks the checks whose fix is safe with `"safe": true`. Up to 4.18.6 `--fix` made every repair; `repair --all --check` still does.
+
+`check` exits with 0 when no error was found, 1 when a model has an error finding or could not be processed, and 2 for wrong usage. A repair left undone does not change that.
 
 To see how a skinned model is put together, without sharing the model, run the skin checks verbosely:
 
@@ -222,7 +238,7 @@ cleanmodels repair --fix-tilefade --tilefade-z 5.0 tiles/
 | `--wrap-root` | | Wrap non-dummy root nodes in a dummy parent |
 | `--split-multiedge` | | Split faces sharing multiple edges (ASCII; a binary is rewritten, use `--open-multiedges` instead) |
 | `--open-multiedges` | | Binary models: set the stored face neighbours across edges shared by 3+ faces to none, so the shadow doesn't tear (nwn-mdl-spec E68). Writes the input's own bytes with only those 2-byte fields changed; not combined with other repairs, not part of `--all` |
-| `--check` | | Run validation checks after repair |
+| `--check` | | Run the checks after the repairs and make their fixes; `--include-checks` picks which |
 | `--scale` | | Scale all vertex positions |
 | `--scale-x/y/z` | | Scale individual axes |
 | `--classification` | | Override classification (CHARACTER, DOOR, EFFECT, ITEM, TILE) |

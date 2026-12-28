@@ -146,8 +146,12 @@ func cloneAnimNode(src AnimNode, name string) AnimNode {
 	return dst
 }
 
-// deepCopyValue replaces every slice and pointer reachable from v with a copy.
+// deepCopyValue replaces every slice, map and pointer reachable from v with a
+// copy. A map's values are copied as they are (the model's maps hold bools).
 func deepCopyValue(v reflect.Value) {
+	if !holdsReferences(v.Type()) {
+		return
+	}
 	switch v.Kind() {
 	case reflect.Struct:
 		for i := 0; i < v.NumField(); i++ {
@@ -162,9 +166,21 @@ func deepCopyValue(v reflect.Value) {
 		c := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
 		reflect.Copy(c, v)
 		v.Set(c)
+		if !holdsReferences(v.Type().Elem()) {
+			return
+		}
 		for i := 0; i < v.Len(); i++ {
 			deepCopyValue(v.Index(i))
 		}
+	case reflect.Map:
+		if v.IsNil() {
+			return
+		}
+		c := reflect.MakeMapWithSize(v.Type(), v.Len())
+		for it := v.MapRange(); it.Next(); {
+			c.SetMapIndex(it.Key(), it.Value())
+		}
+		v.Set(c)
 	case reflect.Ptr:
 		if v.IsNil() {
 			return
@@ -174,6 +190,36 @@ func deepCopyValue(v reflect.Value) {
 		deepCopyValue(c.Elem())
 		v.Set(c)
 	}
+}
+
+// holdsReferences reports whether copying a value of type t would still share
+// memory with the original. It spares deepCopyValue a walk over every vertex.
+func holdsReferences(t reflect.Type) bool {
+	switch t.Kind() {
+	case reflect.Slice, reflect.Map, reflect.Ptr:
+		return true
+	case reflect.Array:
+		return holdsReferences(t.Elem())
+	case reflect.Struct:
+		for i := 0; i < t.NumField(); i++ {
+			if holdsReferences(t.Field(i).Type) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Clone returns a copy of m that shares nothing with it, so a repair can be
+// tried without changing the model.
+func (m *Model) Clone() *Model {
+	if m == nil {
+		return nil
+	}
+	c := *m
+	c.storedParent = nil // decompile-time only, keyed by the original's nodes
+	deepCopyValue(reflect.ValueOf(&c).Elem())
+	return &c
 }
 
 func uniqueMeshNodeName(m *Model, base string) string {

@@ -151,6 +151,7 @@ func runBatch(inputs []string, outputDir string, o procOpts, tw, errTw *termWrit
 		totalE       int
 		totalRepairs int
 		totalCached  int
+		undone       undoneTotal
 		procN        int // files started; numbers the JSON-lines start/done events
 		doneN        int // files finished; numbers the plain progress lines so they count up in order
 		exitCode     = exitOK
@@ -238,6 +239,7 @@ func runBatch(inputs []string, outputDir string, o procOpts, tw, errTw *termWrit
 			totalW += w
 			totalE += e
 			totalRepairs += fixes
+			undone.add(res.LeftUndone)
 			if res.Cached {
 				totalCached++
 			}
@@ -313,9 +315,11 @@ func runBatch(inputs []string, outputDir string, o procOpts, tw, errTw *termWrit
 	case o.jsonOut:
 		// Stdout carries the JSON array; route the human counts to stderr.
 		errTw.printBatchSummary(procN, totalCached, totalRepairs, totalW, totalE)
+		errTw.printUndone(undone.line(inputs, outputDir, o))
 	default:
 		// Plain mode: per-file lines went to stdout, summary follows them.
 		tw.printBatchSummary(procN, totalCached, totalRepairs, totalW, totalE)
+		tw.printUndone(undone.line(inputs, outputDir, o))
 	}
 	return exitCode
 }

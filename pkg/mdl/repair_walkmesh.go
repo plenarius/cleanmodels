@@ -45,6 +45,55 @@ func RebuildAABB(node *Node) error {
 	return nil
 }
 
+// aabbBoxSlack is how far a face may stick out of its leaf's box before
+// AABBTreeMisses counts it. Exported trees are rounded: of 42,786 stock and
+// community walkmeshes, 76 are off by over 0.01 and 7 by over 0.05.
+const aabbBoxSlack = 0.05
+
+// AABBTreeBroken reports whether a walkmesh has faces but no usable tree: none
+// at all, or one whose entries are not a complete tree over the faces. The
+// compiler drops such a tree and builds its own (writeAABBHeader), so
+// rebuilding it changes nothing the author wrote.
+func AABBTreeBroken(node *Node) bool {
+	return node != nil && node.Aabb != nil && node.Mesh != nil && len(node.Mesh.Faces) > 0 &&
+		authoredAABBTree(node.Aabb.Entries, len(node.Mesh.Faces)) == nil
+}
+
+// AABBTreeMisses counts the walkmesh faces that a well-formed tree does not
+// lead to: in no leaf, or outside their leaf's box. The game keeps the tree as
+// authored, so rebuilding this one changes where a creature can walk.
+func AABBTreeMisses(node *Node) int {
+	if node == nil || node.Aabb == nil || node.Mesh == nil || len(node.Mesh.Faces) == 0 || AABBTreeBroken(node) {
+		return 0
+	}
+	found := make([]bool, len(node.Mesh.Faces))
+	for _, e := range node.Aabb.Entries {
+		if e.LeafFace < 0 {
+			continue
+		}
+		lo, hi, err := faceBounds(node.Mesh, e.LeafFace)
+		if err != nil {
+			continue
+		}
+		inside := true
+		for ax := 0; ax < 3; ax++ {
+			if lo.Index(ax) < e.BoundMin.Index(ax)-aabbBoxSlack || hi.Index(ax) > e.BoundMax.Index(ax)+aabbBoxSlack {
+				inside = false
+			}
+		}
+		if inside {
+			found[e.LeafFace] = true
+		}
+	}
+	misses := 0
+	for _, ok := range found {
+		if !ok {
+			misses++
+		}
+	}
+	return misses
+}
+
 type aabbRebuilder struct {
 	mesh *MeshData
 	out  *[]AabbEntry
