@@ -2,10 +2,10 @@
 
 Changes for each version are on the
 [releases page](https://github.com/plenarius/cleanmodels/releases). This file
-lists what the next release changes for scripts and tools that call
+lists what a release changes for scripts and tools that call
 cleanmodels.
 
-## Unreleased
+## v4.19.0
 
 - `check --fix` makes only the repairs that change nothing drawn, walked on or
   animated: it rebuilds a walkmesh tree that is missing or malformed and sets
