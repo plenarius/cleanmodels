@@ -78,7 +78,7 @@ func (tw *termWriter) printSingleResult(path string, res Result, model *mdl.Mode
 		return
 	}
 
-	if fixes == 0 && len(res.Actions) == 0 && len(res.Warnings) == 0 && len(parseErrs) == 0 &&
+	if fixes == 0 && res.LeftUndone == nil && len(res.Actions) == 0 && len(res.Warnings) == 0 && len(parseErrs) == 0 &&
 		countCheckErrors(res.Checks) == 0 && countCheckBySeverity(res.Checks, mdl.SevWarning) == 0 {
 		if verbose {
 			fmt.Fprintf(tw.w, "%s %s\n", tw.bold(baseName), tw.green("clean"))
@@ -103,6 +103,9 @@ func (tw *termWriter) printSingleResult(path string, res Result, model *mdl.Mode
 	}
 	if len(parts) == 0 && len(res.Actions) > 0 {
 		parts = append(parts, tw.green("ok"))
+	}
+	if len(parts) == 0 && res.LeftUndone != nil {
+		parts = append(parts, tw.yellow("not all repaired"))
 	}
 	fmt.Fprintf(tw.w, "%s  %s\n", tw.bold(baseName), strings.Join(parts, ", "))
 
@@ -158,6 +161,9 @@ func (tw *termWriter) printResultDetail(res Result, parseErrs []mdl.ParseError, 
 		}
 		fmt.Fprintf(tw.w, "  [%s] %s (%s): %s%s\n", tw.severityTag(r.Severity), r.Check, node, withoutFilePrefix(r.Message, res.File), fixTag)
 	}
+	if res.LeftUndone != nil {
+		fmt.Fprintf(tw.w, "  %s %s\n", tw.yellow("[LEFT]"), res.LeftUndone)
+	}
 }
 
 // withoutFilePrefix drops the leading "<file>: " that every check message
@@ -195,6 +201,13 @@ func (tw *termWriter) printBatchSummary(totalFiles, cached, totalRepairs, totalW
 		parts = append(parts, tw.red(fmt.Sprintf("%d %s", totalErrors, pluralize(totalErrors, "error", "errors"))))
 	}
 	fmt.Fprintf(tw.w, "\n%s\n", strings.Join(parts, ", "))
+}
+
+// printUndone prints the batch's line about repairs check --fix left undone.
+func (tw *termWriter) printUndone(line string) {
+	if line != "" {
+		fmt.Fprintf(tw.w, "%s %s\n", tw.yellow("[LEFT]"), line)
+	}
 }
 
 func pluralize(n int, singular, plural string) string {

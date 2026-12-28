@@ -8,6 +8,12 @@ import (
 	"strings"
 )
 
+// What repair does with no pivot or tilefade option. check --fix tries the
+// repairs it leaves undone with the same, since it names the bare flags.
+var defaultPivot = pivotOpts{allowSplit: true, belowZ0: "disallow", moveBad: "no", smoothing: "use", minFaces: 4, splitFirst: "concave"}
+
+const defaultTilefadeZ = 5.0
+
 func cmdRepair(args []string) int {
 	fs := flag.NewFlagSet("cleanmodels repair", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
@@ -17,7 +23,7 @@ func cmdRepair(args []string) int {
 	fixPivots := fs.Bool("fix-pivots", false, "repair walkmesh pivot points")
 	fixAABB := fs.Bool("fix-aabb", false, "rebuild AABB trees from walkmesh geometry")
 	fixTilefade := fs.Bool("fix-tilefade", false, "slice tile geometry for tilefade")
-	tilefadeZ := fs.Float64("tilefade-z", 5.0, "Z height for tilefade slicing")
+	tilefadeZ := fs.Float64("tilefade-z", defaultTilefadeZ, "Z height for tilefade slicing")
 	stripDegen := fs.Bool("strip-degenerate", false, "remove zero-area faces")
 	fixAnims := fs.Bool("fix-animations", false, "clamp negative/too-short animation lengths")
 	fixTangents := fs.Bool("fix-tangents", false, "drop a mesh's tangents when any has zero length (drawn as white streaks), so they are computed from the geometry")
@@ -26,15 +32,15 @@ func cmdRepair(args []string) int {
 	wrapRoot := fs.Bool("wrap-root", false, "wrap non-dummy root nodes in a dummy parent")
 	splitMultiEdge := fs.Bool("split-multiedge", false, "split faces at multiple edges")
 	openMultiEdges := fs.Bool("open-multiedges", false, "binary models: set the stored face neighbours across edges shared by 3+ faces to none, so their shadows don't tear; writes the binary with nothing else changed (not with other repairs; for ASCII use --split-multiedge)")
-	check := fs.Bool("check", false, "run validation checks after repair")
+	check := fs.Bool("check", false, "run the checks after the repairs and make their fixes (--include-checks picks which)")
 
 	// Pivot sub-options
-	pivotAllowSplit := fs.Bool("pivot-allow-split", true, "allow mesh splitting when pivot search fails")
-	pivotBelowZ0 := fs.String("pivot-below-z0", "disallow", "Z>=0 constraint: disallow, allow, slice")
-	pivotMoveBad := fs.String("pivot-move-bad", "no", "fallback placement: no, top, middle, bottom")
-	pivotSmoothing := fs.String("pivot-smoothing", "use", "smoothing group handling: use, protect, ignore")
-	pivotMinFaces := fs.Int("pivot-min-faces", 4, "minimum faces per split side")
-	pivotSplitFirst := fs.String("pivot-split-first", "concave", "split priority: convex, concave")
+	pivotAllowSplit := fs.Bool("pivot-allow-split", defaultPivot.allowSplit, "allow mesh splitting when pivot search fails")
+	pivotBelowZ0 := fs.String("pivot-below-z0", defaultPivot.belowZ0, "Z>=0 constraint: disallow, allow, slice")
+	pivotMoveBad := fs.String("pivot-move-bad", defaultPivot.moveBad, "fallback placement: no, top, middle, bottom")
+	pivotSmoothing := fs.String("pivot-smoothing", defaultPivot.smoothing, "smoothing group handling: use, protect, ignore")
+	pivotMinFaces := fs.Int("pivot-min-faces", defaultPivot.minFaces, "minimum faces per split side")
+	pivotSplitFirst := fs.String("pivot-split-first", defaultPivot.splitFirst, "split priority: convex, concave")
 
 	// Transforms
 	scaleFactor := fs.Float64("scale", 0, "scale all vertex positions")

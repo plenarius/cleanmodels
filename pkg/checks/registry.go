@@ -16,6 +16,7 @@ type CheckEntry struct {
 	Name        string           `json:"name"`
 	Category    string           `json:"category"`
 	Fixable     bool             `json:"fixable"`
+	Safe        bool             `json:"safe"` // its fix is one check --fix makes (safeFixes)
 	Description string           `json:"description"`
 	Fn          mdl.CheckFunc    `json:"-"`
 	CtxFn       ContextCheckFunc `json:"-"` // set instead of Fn for checks that need Context
@@ -27,6 +28,19 @@ type CheckEntry struct {
 // install). Checks that need it report nothing when Locations is empty.
 type Context struct {
 	Locations []string
+	// SafeOnly, with fix, lets only the safe fixes change the model; the other
+	// checks report what their fix would do.
+	SafeOnly bool
+}
+
+// safeFixes are the checks whose fix changes nothing that is drawn, walked on
+// or animated, so check --fix makes it. A fix belongs here only when that is
+// certain; every other one runs with repair --check.
+//
+//   - faceless_trimesh: a mesh with no faces draws nothing at render 1 either,
+//     and render decides nothing else (nwn-mdl-spec MDL-MESH-066, 067).
+var safeFixes = map[string]bool{
+	"faceless_trimesh": true,
 }
 
 // ContextCheckFunc is a check that also receives a Context.
@@ -40,6 +54,7 @@ func Register(name, category string, fixable bool, description string, fn mdl.Ch
 		Name:        name,
 		Category:    category,
 		Fixable:     fixable,
+		Safe:        fixable && safeFixes[name],
 		Description: description,
 		Fn:          fn,
 	})
@@ -51,12 +66,14 @@ func RegisterWithContext(name, category string, fixable bool, description string
 		Name:        name,
 		Category:    category,
 		Fixable:     fixable,
+		Safe:        fixable && safeFixes[name],
 		Description: description,
 		CtxFn:       fn,
 	})
 }
 
 func (e CheckEntry) run(model *mdl.Model, file string, fix bool, ctx Context) []mdl.CheckResult {
+	fix = fix && (e.Safe || !ctx.SafeOnly)
 	if e.CtxFn != nil {
 		return e.CtxFn(model, file, fix, ctx)
 	}

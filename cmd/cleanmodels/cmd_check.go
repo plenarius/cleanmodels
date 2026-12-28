@@ -14,7 +14,7 @@ func cmdCheck(args []string) int {
 	fs := flag.NewFlagSet("cleanmodels check", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 
-	fix := fs.Bool("fix", false, "auto-fix safe issues (duplicate names, invalid parents)")
+	fix := fs.Bool("fix", false, "make only the repairs that change nothing drawn, walked on or animated: rebuild a broken walkmesh tree, set render 0 on a mesh with no faces. Others are reported with the repair command that makes them")
 	includeStr := fs.String("include-checks", "", "comma-separated check names to run (exclusive)")
 	excludeStr := fs.String("exclude-checks", "", "comma-separated check names to skip")
 	dryRun := fs.Bool("dry-run", false, "report what would be fixed without writing output")
@@ -30,6 +30,7 @@ func cmdCheck(args []string) int {
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: cleanmodels check [flags] <input>...\n       cleanmodels check --fix [flags] <input> [output]\n\n")
 		fmt.Fprintf(os.Stderr, "Run validation checks on MDL models. Any number of files and directories can be given;\ncheck never writes a file unless --fix is used, and then the last argument is the output.\n\n")
+		fmt.Fprintf(os.Stderr, "Exit status: 0 no errors found, 1 a model has an error finding or could not be processed,\n2 wrong usage. A repair that --fix leaves undone does not change it.\n\n")
 		fmt.Fprintf(os.Stderr, "Flags:\n")
 		fs.PrintDefaults()
 	}
@@ -70,16 +71,13 @@ func cmdCheck(args []string) int {
 	opts := procOpts{
 		check:    true,
 		checkFix: *fix,
+		safeFix:  *fix,
 		dryRun:   *dryRun,
 		include:  parseNameSet(*includeStr),
 		exclude:  parseNameSet(*excludeStr),
 	}
 	cf.apply(&opts)
 	opts.force = *keepLost
-
-	if *fix {
-		setAllRepairs(&opts)
-	}
 
 	return dispatchInputs(inputs, outputPath, opts)
 }

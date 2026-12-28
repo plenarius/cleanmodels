@@ -21,10 +21,16 @@ cleanmodels repair  [flags] <input>
 Both accept a single file or a directory (recursive with `--recursive`).
 `check` runs every check in the registry with `fix=false`: it reports on the
 model as written and changes nothing, so a later check sees what an earlier
-check would fix. `check --fix` and `repair --check` run the same checks with
-`fix=true`, each fix applied before the next check runs, and `repair`
-additionally applies whichever optional transforms are enabled by flag. Pass
-`--dry-run` to repair to see what would change without writing anything.
+check would fix. `repair --check` runs the same checks with `fix=true`, each
+fix applied before the next check runs, and `repair` additionally applies
+whichever optional transforms are enabled by flag. Pass `--dry-run` to repair
+to see what would change without writing anything.
+
+`check --fix` makes only the repairs that change nothing drawn, walked on or
+animated: `faceless_trimesh`, and rebuilding an AABB tree that is missing or
+malformed. It tries every other repair on a copy and reports those that would
+do something, with the `repair` command for them. A new fix is left to `repair`
+until it is added to `safeFixes` in `pkg/checks/registry.go`.
 
 In `--json` and `--json-lines` output, a finding's `"fixed"` is `true` only
 when its fix was applied to the model. Without `--fix` (and with `--dry-run`)

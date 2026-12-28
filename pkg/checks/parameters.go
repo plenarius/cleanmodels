@@ -15,7 +15,7 @@ func init() {
 	Register("black_ambient", "parameters", false, "Detect zero ambient with non-zero diffuse", checkBlackAmbient)
 	Register("black_diffuse", "parameters", false, "Detect zero diffuse color on mesh nodes", checkBlackDiffuse)
 	Register("renderhint_consistency", "parameters", false, "Note a mesh with a renderhint and no materialname, or the reverse (info: both are valid; the hint then comes from the mesh or from its material)", checkRenderhintConsistency)
-	Register("tangent_validation", "parameters", false, "Detect tangents of zero length, and a normal-mapped mesh of a binary model that stores no tangents", checkTangentValidation)
+	Register("tangent_validation", "parameters", true, "Detect tangents of zero length (the fix drops them, so the compiler computes them), and a normal-mapped mesh of a binary model that stores no tangents", checkTangentValidation)
 	Register("null_bitmaps", "parameters", true, "Set render=0 on meshes with missing bitmaps (not armour parts, which the game textures from their PLT)", checkNullBitmaps)
 	Register("shadow_render_consistency", "parameters", false, "Detect shadow=1 with render=0 inconsistency", checkShadowRenderConsistency)
 	Register("vertex_color_count", "parameters", true, "Fix vertex color array to match vertex count", checkVertexColorCount)

@@ -116,18 +116,25 @@ class _Writer:
             def kids_of(n):
                 return children.get(go_lower(n.name), ())
         visited = set()
-        # Iterative pre-order, children in declaration order (writeNodeRecursive)
+        order = []
+        # Iterative pre-order, children in declaration order (treeOrder)
         stack = [(root, 0)]
         while stack:
             node, depth = stack.pop()
             if id(node) in visited or depth > MAX_NODE_DEPTH:
                 continue
             visited.add(id(node))
-            self.write_node(node)
+            order.append(node)
             kids = [c for c in kids_of(node)
                     if c is not node and equal_fold(c.parent, node.name)]
             for c in reversed(kids):
                 stack.append((c, depth + 1))
+        # nodes in no tree or under an earlier root are kept: as declared
+        if len(order) < sum(n is not None for n in m.nodes):
+            order = m.nodes
+        for n in order:
+            if n is not None:
+                self.write_node(n)
 
     def write_node(self, n):
         ind = self.indent

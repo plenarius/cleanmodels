@@ -18,8 +18,8 @@ cleanmodels compile [flags] <input> [output]
 
 Compile is intentionally narrow: it parses ASCII, runs the binary writer, and
 writes the result. It doesn't repair or validate — for that, run
-`cleanmodels check` or `cleanmodels repair` first (or chain them with `--fix`
-on `check` / `--all` on `repair`). Pointing it at a directory batch-compiles
+`cleanmodels check` or `cleanmodels repair` first (`check --fix` makes the safe
+repairs, `repair --all` all of them). Pointing it at a directory batch-compiles
 every `.mdl` inside.
 
 The compile path is also reachable as part of an end-to-end ASCII → repair →

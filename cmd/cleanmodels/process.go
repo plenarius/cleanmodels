@@ -30,7 +30,10 @@ type Result struct {
 	Checks        []mdl.CheckResult `json:"checks,omitempty"`
 	Repairs       []string          `json:"repairs,omitempty"`
 	Actions       []string          `json:"actions,omitempty"`
-	Error         string            `json:"error,omitempty"`
+	// LeftUndone are the repairs check --fix found and did not make, because
+	// they change the model.
+	LeftUndone *leftUndone `json:"left_undone,omitempty"`
+	Error      string      `json:"error,omitempty"`
 	// Cached: compile --cache-dir wrote the stored output of an earlier
 	// compile, whose model and resources were all the same.
 	Cached bool `json:"cached,omitempty"`
@@ -124,7 +127,10 @@ type procOpts struct {
 	// repair --check, the flat-flag mode). Without it, check reports on the
 	// model as written: a fix applied in memory would change what the later
 	// checks see and hide their findings.
-	checkFix              bool
+	checkFix bool
+	// safeFix is check --fix: only the repairs that change nothing drawn,
+	// walked on or animated are made, and the others are reported (undone.go).
+	safeFix               bool
 	decompileOnly, dryRun bool
 	keepVertexSplits      bool // decompile with one position per binary vertex
 	compile               bool
@@ -396,9 +402,12 @@ func applyRepairs(model *mdl.Model, o procOpts, res *Result) {
 			res.Repairs = append(res.Repairs, m)
 		}
 	}
-	if o.fixAABB {
+	if o.fixAABB || o.safeFix {
 		for _, n := range model.Nodes {
 			if n == nil || n.Aabb == nil || n.Mesh == nil || len(n.Mesh.Faces) == 0 {
+				continue
+			}
+			if !o.fixAABB && !mdl.AABBTreeBroken(n) {
 				continue
 			}
 			if err := mdl.RebuildAABB(n); err != nil {
@@ -624,7 +633,7 @@ func applyRepairs(model *mdl.Model, o procOpts, res *Result) {
 // skeleton search where compile would (lookupDirs).
 func runChecks(model *mdl.Model, path string, o procOpts, include, exclude map[string]bool, fix bool) []mdl.CheckResult {
 	locs, _ := lookupDirs(path, o)
-	return checks.RunFilteredContext(model, path, include, exclude, fix, checks.Context{Locations: locs})
+	return checks.RunFilteredContext(model, path, include, exclude, fix, checks.Context{Locations: locs, SafeOnly: o.safeFix})
 }
 
 func severityString(s mdl.Severity) string {
@@ -787,6 +796,9 @@ func processOne(path, outputPath string, o procOpts) (res Result, model *mdl.Mod
 	if o.check && !o.decompileOnly && model != nil {
 		fix := o.checkFix && !o.dryRun
 		res.Checks = runChecks(model, path, o, o.include, o.exclude, fix)
+		if o.safeFix {
+			res.LeftUndone = findLeftUndone(model, path, outputPath, o)
+		}
 	}
 
 	if patched != nil {
