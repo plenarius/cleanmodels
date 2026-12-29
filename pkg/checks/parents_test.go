@@ -162,3 +162,31 @@ func TestParentChecksSkipBinaryModels(t *testing.T) {
 		t.Errorf("reported %q", got)
 	}
 }
+
+// The root is the node with parent NULL, whatever it is called. The repair
+// used to name the model instead, which left the parent missing.
+func TestMissingParentsAttachesToTheRoot(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		geom       []string
+		want, tree string
+	}{
+		{"root named after the model", []string{"m NULL", "a typo"}, "a+", "m NULL, a m"},
+		{"root of another name", []string{"base NULL", "a typo", "b a"}, "a+", "base NULL, a base, b a"},
+		{"the last root is the one", []string{"m NULL", "base NULL", "a typo"}, "a+", "m NULL, base NULL, a base"},
+		{"no root yet: base_dummy_parent_null makes one", []string{"m typo", "a m"}, "m+", "m m, a m"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := treeModel(t, tc.geom, geomABC)
+			if got := found(checkMissingParents(m, "m.mdl", true)); got != tc.want {
+				t.Errorf("fix reports %q, want %q", got, tc.want)
+			}
+			if got := geomTree(m); got != tc.tree {
+				t.Errorf("fixed to %q, want %q", got, tc.tree)
+			}
+			if again := found(checkMissingParents(m, "m.mdl", false)); again != "" {
+				t.Errorf("still missing after the fix: %s", again)
+			}
+		})
+	}
+}

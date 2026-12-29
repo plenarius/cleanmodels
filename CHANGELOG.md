@@ -13,6 +13,9 @@ cleanmodels.
   same animation. `repair --check` takes the parent from the model's geometry
   where that is certain. `parent_order`: a node, in the geometry or an
   animation, that comes before its parent. `check --fix` moves it behind.
+- The `missing_parents` repair attaches a node to the root whatever the root is
+  called. It used the model's name, so in a model whose root has another name
+  the parent was still missing.
 
 ## v4.19.0
 

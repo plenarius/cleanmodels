@@ -195,6 +195,12 @@ func checkMissingParents(model *mdl.Model, file string, fix bool) []mdl.CheckRes
 			names[strings.ToLower(n.Name)] = struct{}{}
 		}
 	}
+	// The root is the node with parent NULL, whatever its name. Without one,
+	// base_dummy_parent_null makes the node named after the model the root.
+	root := model.Name
+	if r := model.RootNode(); r != nil {
+		root = r.Name
+	}
 	var out []mdl.CheckResult
 	for _, n := range model.Nodes {
 		if n == nil {
@@ -207,7 +213,7 @@ func checkMissingParents(model *mdl.Model, file string, fix bool) []mdl.CheckRes
 		if _, ok := names[strings.ToLower(p)]; !ok {
 			oldParent := p
 			if fix {
-				n.Parent = model.Name
+				n.Parent = root
 			}
 			out = append(out, mdl.CheckResult{
 				Check:    "missing_parents",
@@ -216,7 +222,7 @@ func checkMissingParents(model *mdl.Model, file string, fix bool) []mdl.CheckRes
 				Fixed:    fix,
 				Message: fmt.Sprintf(
 					"%s: node %q references missing parent %q; %s %q",
-					file, n.Name, oldParent, fixVerb(fix, "reparented to", "would be reparented to"), model.Name,
+					file, n.Name, oldParent, fixVerb(fix, "reparented to", "would be reparented to"), root,
 				),
 			})
 		}
