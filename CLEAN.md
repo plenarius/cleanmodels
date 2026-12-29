@@ -27,7 +27,7 @@ whichever optional transforms are enabled by flag. Pass `--dry-run` to repair
 to see what would change without writing anything.
 
 `check --fix` makes only the repairs that change nothing drawn, walked on or
-animated: `faceless_trimesh`, and rebuilding an AABB tree that is missing or
+animated: `faceless_trimesh`, `parent_order`, and rebuilding an AABB tree that is missing or
 malformed. It tries every other repair on a copy and reports those that would
 do something, with the `repair` command for them. A new fix is left to `repair`
 until it is added to `safeFixes` in `pkg/checks/registry.go`.
@@ -53,9 +53,9 @@ selectable items — same registry on both sides, no separate wiring.
 
 ## What runs in the registry
 
-57 checks live in [pkg/checks/](pkg/checks/), grouped by file:
+59 checks live in [pkg/checks/](pkg/checks/), grouped by file:
 
-- **structural.go** (10 checks) — root/dummy invariants, parent links, name
+- **structural.go** (12 checks) — root/dummy invariants, parent links, name
 uniqueness, name length, supermodel reference, classification, lines after
 `donemodel`.
 - **geometry.go** (10 checks) — vertex/face counts, degenerate faces,
@@ -94,6 +94,8 @@ of 94,719 Layonara models showed these rules reporting valid models:
 |---|---|---|
 | `base_dummy_wrong_type` | warning | The root node (parent `NULL`, named after the model) is not a dummy. The engine takes whichever node has parent `NULL` as the root (nwn-mdl-spec MDL-NODE-001) and the compiler handles a mesh root; parts with a mesh root (`pmh0_chest201`, `pmh0_head154`) draw correctly in game. It was fatal up to 4.17.5. `repair --wrap-root` puts a dummy above it. |
 | `base_dummy_parent_null` | error | No node has parent `NULL`, so the model has no root. The root is found by its `NULL` parent, not by the model's name, so a mesh that shares the model's name under a dummy root is not reported (`duplicate_node_names` reports the shared name). The fix makes the node named after the model the root. |
+| `parent_order` | error | A node, in the geometry or an animation, whose parent exists but is not in the tree when the node is read: it comes later in the file, has no `parent` line itself, or is under a root that a later one replaced. The game looks a parent up, in any letter case, among the nodes it has already read, and crashes when it finds none (nwn-mdl-spec E72, MDL-NODE-002, MDL-NODE-003). The fix moves the node behind a later parent; it is not made when a name is used twice and the move would change a parent, or in a cycle. ASCII models only: a binary names no parents. |
+| `animation_missing_parents` | error | An animation node whose parent is not a node of the same animation; the game does not look in the geometry, and crashes in the same place. The fix takes the parent from the model's own geometry, when the node's name is used once in the geometry and once in the animation and that parent is once in the animation too. A child of the geometry's root goes under the animation's root, whatever its name. Otherwise it is only reported. ASCII models only. |
 | `renderhint_consistency` | info | A mesh with a `renderhint` and no `materialname`, or the reverse. Both are valid: the mesh's own hint is used (MDL-MESH-040), and a mesh with none takes its material's (MDL-MESH-041). It has no fix; up to 4.17.5 it was a warning whose fix cleared both and stripped normal mapping. |
 | `tangent_validation` | warning | Tangents of zero length (drawn as white streaks; the fix drops them so the compiler computes them), and, for binary input only, a normal-mapped mesh that stores no tangents. An ASCII model needs none: the compiler generates them for hints 2 and 3 (MDL-MESH-042). |
 | `text_after_donemodel` | warning or info | Lines after the first `donemodel`. The game does not stop there: it reads to the end of the file, but outside a block it runs only the top-level keywords (MDL-ASCII-020), so an animation there is read and a node block or anything else is not. The parser reads them the same way. A warning when the game reads something there (an animation, another top-level keyword) or a node block is dropped, naming them; info when the lines are junk the game ignores entirely. Up to 4.17.5 the parser added such nodes to the geometry (two `tps01` doors got two stray nodes each from a pasted tail). |

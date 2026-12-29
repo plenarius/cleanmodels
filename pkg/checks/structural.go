@@ -14,6 +14,8 @@ func init() {
 	Register("missing_parents", "structural", true, "Reparent orphaned nodes to the model root", checkMissingParents)
 	Register("base_dummy_wrong_type", "structural", false, "Detect a root node that is not a dummy (a warning: the compiler and the game take a mesh root)", checkBaseDummyWrongType)
 	Register("base_dummy_parent_null", "structural", true, "Detect a model with no root node (none has parent NULL); the fix makes the node named after the model the root", checkBaseDummyParentNull)
+	Register("parent_order", "structural", true, "Detect nodes, in the geometry or an animation, read before their parent is in the tree (the game crashes on the ASCII); the fix moves them behind their parent", checkParentOrder)
+	Register("animation_missing_parents", "structural", true, "Detect animation nodes whose parent is not in the same animation (the game crashes on the ASCII); the fix takes the parent from the geometry where that is certain", checkAnimationMissingParents)
 	Register("duplicate_animations", "structural", true, "Detect animations that share a name (the game plays only the first); the fix drops the later copies", checkDuplicateAnimations)
 	Register("aabb_has_child_nodes", "structural", false, "Detect child nodes under AABB nodes", checkAabbHasChildNodes)
 	Register("light_has_child_nodes", "structural", false, "Detect child nodes under light nodes", checkLightHasChildNodes)
@@ -193,6 +195,12 @@ func checkMissingParents(model *mdl.Model, file string, fix bool) []mdl.CheckRes
 			names[strings.ToLower(n.Name)] = struct{}{}
 		}
 	}
+	// The root is the node with parent NULL, whatever its name. Without one,
+	// base_dummy_parent_null makes the node named after the model the root.
+	root := model.Name
+	if r := model.RootNode(); r != nil {
+		root = r.Name
+	}
 	var out []mdl.CheckResult
 	for _, n := range model.Nodes {
 		if n == nil {
@@ -205,7 +213,7 @@ func checkMissingParents(model *mdl.Model, file string, fix bool) []mdl.CheckRes
 		if _, ok := names[strings.ToLower(p)]; !ok {
 			oldParent := p
 			if fix {
-				n.Parent = model.Name
+				n.Parent = root
 			}
 			out = append(out, mdl.CheckResult{
 				Check:    "missing_parents",
@@ -214,9 +222,122 @@ func checkMissingParents(model *mdl.Model, file string, fix bool) []mdl.CheckRes
 				Fixed:    fix,
 				Message: fmt.Sprintf(
 					"%s: node %q references missing parent %q; %s %q",
-					file, n.Name, oldParent, fixVerb(fix, "reparented to", "would be reparented to"), model.Name,
+					file, n.Name, oldParent, fixVerb(fix, "reparented to", "would be reparented to"), root,
 				),
 			})
+		}
+	}
+	return out
+}
+
+// checkParentOrder reports a node whose parent exists but is not in the tree
+// when the game reads the node's parent line: it comes later, has no parent
+// line itself, or is under a root that a later one replaced. The game crashes
+// on it as on a parent that does not exist (nwn-mdl-spec E72, MDL-NODE-003).
+// The fix moves a node behind a later parent, which changes no parent and no
+// order among siblings. A binary model names no parents.
+func checkParentOrder(model *mdl.Model, file string, fix bool) []mdl.CheckResult {
+	if model == nil || model.FileType == "binary" {
+		return nil
+	}
+	var out []mdl.CheckResult
+	report := func(where, node, parent string, fault mdl.ParentFault, movable bool) {
+		why, what := "is not in the tree (it has no parent line, or a later root replaced its tree)", "left as written"
+		if fault == mdl.ParentLater {
+			why = "comes later"
+			if movable {
+				what = fixVerb(fix, "moved behind it", "would be moved behind it")
+			}
+		}
+		out = append(out, mdl.CheckResult{
+			Check:    "parent_order",
+			Node:     node,
+			Severity: mdl.SevError,
+			Fixed:    fix && movable && fault == mdl.ParentLater,
+			Message: fmt.Sprintf(
+				"%s: %snode %q has parent %q, which %s; the game looks a parent up among the nodes it has already read and crashes when it reads this; %s",
+				file, where, node, parent, why, what,
+			),
+		})
+	}
+
+	if faults := mdl.GeomParentFaults(model.Nodes); len(faults) > 0 {
+		ordered := &mdl.Model{Nodes: model.Nodes}
+		movable := mdl.OrderGeomParentsFirst(ordered)
+		for _, n := range model.Nodes {
+			if f := faults[n]; f == mdl.ParentLater || f == mdl.ParentUnattached {
+				report("", n.Name, n.Parent, f, movable)
+			}
+		}
+		if fix && movable {
+			model.Nodes = ordered.Nodes
+		}
+	}
+	for i := range model.Animations {
+		a := &model.Animations[i]
+		faults := mdl.AnimParentFaults(a.Nodes)
+		if len(faults) == 0 {
+			continue
+		}
+		ordered := mdl.Animation{Nodes: a.Nodes}
+		movable := mdl.OrderAnimParentsFirst(&ordered)
+		for j := range a.Nodes {
+			n := &a.Nodes[j]
+			if f := faults[n]; f == mdl.ParentLater || f == mdl.ParentUnattached {
+				report(fmt.Sprintf("animation %q: ", a.Name), n.Name, n.Parent, f, movable)
+			}
+		}
+		if fix && movable {
+			a.Nodes = ordered.Nodes
+		}
+	}
+	return out
+}
+
+// checkAnimationMissingParents reports an animation node whose parent is no
+// node of the same animation: the game looks it up there only, not in the
+// geometry, and crashes when it finds nothing (nwn-mdl-spec E72). A binary
+// model names no parents, so nothing is looked up in one.
+func checkAnimationMissingParents(model *mdl.Model, file string, fix bool) []mdl.CheckResult {
+	if model == nil || model.FileType == "binary" {
+		return nil
+	}
+	var out []mdl.CheckResult
+	for i := range model.Animations {
+		a := &model.Animations[i]
+		faults := mdl.AnimParentFaults(a.Nodes)
+		if len(faults) == 0 {
+			continue
+		}
+		fixed := mdl.Animation{Nodes: append([]mdl.AnimNode(nil), a.Nodes...)}
+		attached := mdl.AttachAnimNodes(model, &fixed)
+		newParent := make(map[string]string, len(fixed.Nodes))
+		for j := range fixed.Nodes {
+			newParent[fixed.Nodes[j].Name] = fixed.Nodes[j].Parent
+		}
+		for j := range a.Nodes {
+			n := &a.Nodes[j]
+			if faults[n] != mdl.ParentMissing {
+				continue // parent_order reports the others
+			}
+			_, certain := attached[n.Name]
+			what := "the geometry does not say for certain which node of the animation it belongs under, so it is left as written"
+			if certain {
+				what = fmt.Sprintf("%s %q, as in the geometry", fixVerb(fix, "reparented to", "would be reparented to"), newParent[n.Name])
+			}
+			out = append(out, mdl.CheckResult{
+				Check:    "animation_missing_parents",
+				Node:     n.Name,
+				Severity: mdl.SevError,
+				Fixed:    fix && certain,
+				Message: fmt.Sprintf(
+					"%s: animation %q: node %q has parent %q, which is not a node of this animation; the game crashes when it reads this; %s",
+					file, a.Name, n.Name, n.Parent, what,
+				),
+			})
+		}
+		if fix && len(attached) > 0 {
+			a.Nodes = fixed.Nodes
 		}
 	}
 	return out

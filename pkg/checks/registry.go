@@ -39,8 +39,12 @@ type Context struct {
 //
 //   - faceless_trimesh: a mesh with no faces draws nothing at render 1 either,
 //     and render decides nothing else (nwn-mdl-spec MDL-MESH-066, 067).
+//   - parent_order: the game reads no model whose node comes before its parent,
+//     and compile already gives the node that parent; the move keeps every
+//     parent and the order among siblings.
 var safeFixes = map[string]bool{
 	"faceless_trimesh": true,
+	"parent_order":     true,
 }
 
 // ContextCheckFunc is a check that also receives a Context.

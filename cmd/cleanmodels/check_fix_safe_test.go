@@ -129,6 +129,35 @@ func TestCheckFixSafeRepairs(t *testing.T) {
 	}
 }
 
+// A node before its parent is moved behind it, and nothing else changes: the
+// compiled model is the same.
+func TestCheckFixMovesNodesBehindTheirParent(t *testing.T) {
+	text := fixModel("m", "CHARACTER", "node dummy a\n parent m\nendnode\nnode dummy b\n parent a\nendnode\n",
+		fixAnim("m", "wave", " length 1\n transtime 0\n animroot m\n",
+			"node dummy b\n parent a\n positionkey 1\n  0 0 0 1\nendnode\nnode dummy a\n parent m\nendnode\n"))
+	code, _, written, res, _ := runCheckFix(t, "m", text)
+	if countFixes(res) != 1 || res.LeftUndone != nil {
+		t.Errorf("%d fixes, want 1: %+v", countFixes(res), res)
+	}
+	if code != exitErrors {
+		t.Errorf("exit %d, want %d: an error was found", code, exitErrors)
+	}
+	before, after := parseText(t, []byte(text)), parseText(t, written)
+	if f := mdl.AnimParentFaults(after.Animations[0].Nodes); len(f) != 0 {
+		t.Errorf("faults left: %v", f)
+	}
+	var a, b bytes.Buffer
+	if err := mdl.Compile(before, &a); err != nil {
+		t.Fatal(err)
+	}
+	if err := mdl.Compile(after, &b); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(a.Bytes(), b.Bytes()) {
+		t.Error("the compiled model changed")
+	}
+}
+
 // A sound tree is left as authored: the game keeps it too.
 func TestCheckFixKeepsASoundWalkmeshTree(t *testing.T) {
 	text := fixModel("m", "TILE", "node aabb wok\n parent m\n"+walkmesh+goodTree+"endnode\n", "")
@@ -174,6 +203,8 @@ var changingCases = map[string]string{
 	"vertex_color_count":       fixModel("m", "CHARACTER", fixMesh("a", "m", drawn+oneFace+" colors 2\n  1 0 0\n  0 1 0\n"+face0), ""),
 	"duplicate_node_names":     fixModel("m", "CHARACTER", "node dummy a\n parent m\nendnode\nnode dummy a\n parent m\n position 0 0 1\nendnode\n", ""),
 	"missing_parents":          fixModel("m", "CHARACTER", "node dummy a\n parent nowhere\n position 0 0 1\nendnode\n", ""),
+	"animation_missing_parents": fixModel("m", "CHARACTER", "node dummy a\n parent m\nendnode\n",
+		fixAnim("m", "wave", " length 1\n transtime 0\n animroot m\n", "node dummy a\n parent other\nendnode\n")),
 	"base_dummy_parent_null": "newmodel m\nsetsupermodel m NULL\nclassification CHARACTER\nbeginmodelgeom m\nnode dummy a\n parent m\nendnode\n" +
 		"node dummy m\n parent a\nendnode\nendmodelgeom m\ndonemodel m\n",
 	"duplicate_animations": fixModel("m", "CHARACTER", "", fixAnim("m", "wave", " length 1\n transtime 0\n animroot m\n", "")+
@@ -259,7 +290,7 @@ func TestCheckFixCoversEveryRepair(t *testing.T) {
 			t.Errorf("%s: safe %v, but has a changing case: %v", c.Name, c.Safe, changing)
 		}
 	}
-	if safe != 1 {
+	if safe != 2 {
 		t.Errorf("%d safe checks; add the new one to TestCheckFixSafeRepairs", safe)
 	}
 	for _, r := range changingRepairs {
