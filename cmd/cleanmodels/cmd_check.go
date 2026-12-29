@@ -14,7 +14,7 @@ func cmdCheck(args []string) int {
 	fs := flag.NewFlagSet("cleanmodels check", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 
-	fix := fs.Bool("fix", false, "make only the repairs that change nothing drawn, walked on or animated: rebuild a broken walkmesh tree, set render 0 on a mesh with no faces. Others are reported with the repair command that makes them")
+	fix := fs.Bool("fix", false, "make only the repairs that change nothing drawn, walked on or animated: rebuild a broken walkmesh tree, set render 0 on a mesh with no faces, move a node behind its parent. Others are reported with the repair command that makes them")
 	includeStr := fs.String("include-checks", "", "comma-separated check names to run (exclusive)")
 	excludeStr := fs.String("exclude-checks", "", "comma-separated check names to skip")
 	dryRun := fs.Bool("dry-run", false, "report what would be fixed without writing output")

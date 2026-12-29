@@ -5,6 +5,15 @@ Changes for each version are on the
 lists what a release changes for scripts and tools that call
 cleanmodels.
 
+## Unreleased
+
+- Two new checks find ASCII models that crash the game while it reads them.
+  Both are errors, so `check` exits 1 on such a model.
+  `animation_missing_parents`: an animation node whose parent is not in the
+  same animation. `repair --check` takes the parent from the model's geometry
+  where that is certain. `parent_order`: a node, in the geometry or an
+  animation, that comes before its parent. `check --fix` moves it behind.
+
 ## v4.19.0
 
 - `check --fix` makes only the repairs that change nothing drawn, walked on or
